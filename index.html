@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Brew or Bust — Lychefe Edition</title>
+<style>
+  :root {
+    --bg-deep: #07131a;
+    --bg-mid: #0d222c;
+    --teal-glow: #22d3ee;
+    --neon-pink: #f472b6;
+    --neon-lime: #a3e635;
+    --amber: #f59e0b;
+    --crimson: #ef4444;
+    --purple: #c084fc;
+    --parchment: #e8cfa1;
+    --parchment-dark: #c9a66b;
+    --ink: #2b1d0e;
+    --ui-panel: rgba(9, 17, 24, 0.88);
+    --ui-border: rgba(56, 189, 248, 0.3);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-deep);
+    color: #f1f5f9;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  #app {
+    position: relative; width: 100vw; height: 100vh;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+
+  /* TOP BAR */
+  #topbar {
+    height: 48px; z-index: 50;
+    background: linear-gradient(180deg, rgba(6,12,18,0.96), rgba(10,20,28,0.88));
+    border-bottom: 1px solid rgba(148,163,184,0.22);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; font-size: 13px; font-weight: 600;
+  }
+  .tb-group { display: flex; align-items: center; gap: 12px; }
+  .stat-pill {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15,23,42,0.75); border: 1px solid rgba(148,163,184,0.2);
+    padding: 4px 10px; border-radius: 999px;
+  }
+  .tb-btn {
+    background: rgba(30,41,59,0.9); color: #e2e8f0;
+    border: 1px solid rgba(148,163,184,0.35);
+    padding: 5px 10px; border-radius: 8px; cursor: pointer;
+    font-size: 12px; font-weight: 600; transition: 0.15s;
+  }
+  .tb-btn:hover { background: rgba(51,65,85,1); border-color: var(--teal-glow); }
+
+  /* SCREENS */
+  .screen {
+    position: relative; flex: 1; width: 100%; overflow: hidden;
+    display: none;
+  }
+  .screen.active { display: flex; flex-direction: column; }
+
+  /* MAP SCREEN (Inscryption parchment style) */
+  #map-screen {
+    background:
+      radial-gradient(circle at 50% 45%, rgba(232,207,161,0.12), transparent 60%),
+      linear-gradient(135deg, #2a1d11 0%, #17110a 100%);
+    align-items: center; justify-content: center; padding: 12px;
+  }
+  #map-canvas-wrap {
+    position: relative; width: min(920px, 96vw); height: min(560px, calc(100vh - 82px));
+    background: radial-gradient(circle at 48% 50%, #efd9b0 0%, #dbb981 62%, #b68c52 100%);
+    border: 6px solid #4a3319;
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.75), inset 0 0 65px rgba(84,48,18,0.55);
+    overflow: hidden;
+  }
+  #map-svg { width: 100%; height: 100%; display: block; }
+  .map-legend {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(43,29,14,0.88); color: #f6e7c8;
+    border: 1px solid #9d7540; border-radius: 999px;
+    padding: 5px 14px; font-size: 11px; display: flex; gap: 12px; white-space: nowrap;
+  }
+  .map-node { cursor: pointer; transition: transform 0.18s ease; }
+  .map-node:hover { filter: drop-shadow(0 0 8px rgba(255,215,100,0.95)); }
+  .map-node.available circle.node-ring {
+    stroke: #fff3b0; stroke-width: 3.5;
+    animation: pulseNode 1.4s infinite ease-in-out;
+  }
+  @keyframes pulseNode {
+    0%, 100% { r: 22; opacity: 1; }
+    50% { r: 27; opacity: 0.45; }
+  }
+  .map-node.locked { opacity: 0.55; cursor: not-allowed; }
+  .map-node.visited { opacity: 0.72; }
+
+  /* BATTLE SCREEN */
+  #battle-screen {
+    background:
+      radial-gradient(ellipse at 50% 25%, rgba(28,82,99,0.55), transparent 60%),
+      linear-gradient(180deg, #071923 0%, #0b2430 48%, #0a141d 100%);
+  }
+  #bg-ruins {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1;
+  }
+  #fx-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25;
+  }
+
+  .arena {
+    position: relative; z-index: 10; flex: 1;
+    display: flex; align-items: flex-end; justify-content: space-between;
+    padding: 12px 6% 18px; gap: 20px;
+  }
+  .fighter-col {
+    display: flex; flex-direction: column; align-items: center;
+    position: relative; width: 320px; max-width: 44%;
+  }
+  .sprite-wrap {
+    position: relative; width: 100%; height: 260px;
+    display: flex; align-items: flex-end; justify-content: center;
+    transition: transform 0.16s ease, filter 0.16s ease;
+  }
+  .sprite-wrap svg { max-height: 255px; width: auto; filter: drop-shadow(0 12px 22px rgba(0,0,0,0.65)); }
+  .lunge-right { transform: translateX(46px) scale(1.04) !important; }
+  .lunge-left { transform: translateX(-46px) scale(1.04) !important; }
+  .hit-flash { filter: brightness(2.6) saturate(0.2) drop-shadow(0 0 18px #fff) !important; }
+
+  /* Intent badge */
+  #enemy-intent {
+    position: absolute; top: -6px;
+    background: rgba(15,23,42,0.92); border: 1.5px solid #f59e0b;
+    color: #fef3c7; padding: 4px 12px; border-radius: 999px;
+    font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5); z-index: 15;
+  }
+
+  /* HP & Status */
+  .fighter-hud {
+    width: 240px; max-width: 100%; margin-top: 6px;
+    background: rgba(7, 13, 20, 0.86); border: 1px solid rgba(148,163,184,0.28);
+    border-radius: 10px; padding: 7px 10px;
+  }
+  .fighter-name {
+    display: flex; justify-content: space-between; font-size: 12px; font-weight: 700;
+    margin-bottom: 4px; color: #e2e8f0;
+  }
+  .hp-bar {
+    position: relative; width: 100%; height: 15px; background: #1e293b;
+    border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12);
+  }
+  .hp-fill {
+    height: 100%; background: linear-gradient(90deg, #dc2626, #f87171);
+    transition: width 0.28s ease;
+  }
+  .hp-fill.player { background: linear-gradient(90deg, #0ea5e9, #22d3ee); }
+  .hp-text {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 800; text-shadow: 0 1px 2px #000;
+  }
+  .status-row {
+    display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; min-height: 20px;
+  }
+  .badge {
+    font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+    display: inline-flex; align-items: center; gap: 3px;
+    background: rgba(30,41,59,0.95); border: 1px solid rgba(255,255,255,0.18);
+  }
+  .b-block { border-color: #38bdf8; color: #bae6fd; }
+  .b-str { border-color: #f97316; color: #fed7aa; }
+  .b-dex { border-color: #2dd4bf; color: #ccfbf1; }
+  .b-regen { border-color: #4ade80; color: #dcfce7; }
+  .b-vuln { border-color: #f43f5e; color: #fecdd3; }
+  .b-weak { border-color: #a78bfa; color: #ede9fe; }
+  .b-burn { border-color: #fb923c; color: #ffedd5; }
+
+  /* Center Shaker Heat Meter */
+  #heat-panel {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 20; width: 250px; background: rgba(7,14,22,0.88);
+    border: 1px solid rgba(34,211,238,0.35); border-radius: 12px;
+    padding: 8px 12px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  #heat-label { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; margin-bottom: 5px; }
+  .heat-track {
+    position: relative; width: 100%; height: 14px; border-radius: 999px;
+    background: #17202b; overflow: hidden; border: 1px solid rgba(255,255,255,0.18);
+  }
+  .heat-sweetspot {
+    position: absolute; left: 50%; width: 35%; top: 0; bottom: 0;
+    background: rgba(245,158,11,0.22); border-left: 1px dashed #fbbf24; border-right: 1px dashed #fbbf24;
+  }
+  #heat-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #06b6d4, #22d3ee);
+    transition: width 0.28s ease, background 0.28s ease;
+  }
+
+  /* Bottom Hand Dock */
+  #battle-dock {
+    position: relative; z-index: 30;
+    height: 196px; padding: 6px 16px 10px;
+    background: linear-gradient(180deg, rgba(5,10,16,0.1), rgba(5,10,16,0.92) 32%);
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+  }
+  #energy-orb {
+    width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
+    background: radial-gradient(circle at 35% 30%, #67e8f9, #0284c7 55%, #0c4a6e);
+    border: 3px solid #bae6fd; box-shadow: 0 0 22px rgba(34,211,238,0.55);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 21px; line-height: 1; margin-bottom: 14px;
+  }
+  #energy-orb span { font-size: 9px; font-weight: 700; letter-spacing: 0.6px; margin-top: 2px; color: #e0f2fe; }
+
+  #hand {
+    flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center;
+    gap: 8px; overflow-x: auto; padding: 12px 6px 4px;
+  }
+  .card {
+    position: relative; width: 128px; min-width: 118px; height: 170px;
+    border-radius: 12px; padding: 8px 8px 9px;
+    background: linear-gradient(165deg, #1e293b, #0f172a);
+    border: 2px solid #475569; color: #f8fafc;
+    display: flex; flex-direction: column; justify-content: space-between;
+    cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.55); flex-shrink: 0;
+  }
+  .card:hover, .card.selected {
+    transform: translateY(-18px) scale(1.06); z-index: 40;
+    box-shadow: 0 14px 28px rgba(34,211,238,0.35);
+  }
+  .card.disabled { opacity: 0.45; cursor: not-allowed; }
+  .card.type-attack { border-color: #f43f5e; background: linear-gradient(165deg, #3b1322, #180910); }
+  .card.type-skill { border-color: #38bdf8; background: linear-gradient(165deg, #0c2c44, #071624); }
+  .card.type-buff { border-color: #a3e635; background: linear-gradient(165deg, #1f3312, #0d1607); }
+  .card.type-debuff { border-color: #c084fc; background: linear-gradient(165deg, #2e1545, #12081c); }
+
+  .card-cost {
+    position: absolute; top: -8px; left: -8px;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: #0ea5e9; border: 2px solid #e0f2fe; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+  .card-art {
+    height: 52px; border-radius: 8px;
+    background: rgba(255,255,255,0.06);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; margin-top: 4px;
+  }
+  .card-title { font-size: 11px; font-weight: 800; text-align: center; line-height: 1.15; }
+  .card-type { font-size: 9px; text-transform: uppercase; letter-spacing: 0.6px; text-align: center; opacity: 0.72; }
+  .card-desc { font-size: 10px; line-height: 1.25; text-align: center; color: #e2e8f0; }
+  .card-heat { font-size: 9px; font-weight: 700; text-align: center; color: #fbbf24; }
+
+  #dock-right {
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+    flex-shrink: 0; margin-bottom: 12px;
+  }
+  #end-turn-btn {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #fff; border: 2px solid #fde68a; border-radius: 12px;
+    padding: 12px 18px; font-size: 13px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 6px 18px rgba(234,88,12,0.45); transition: 0.15s;
+  }
+  #end-turn-btn:hover { transform: scale(1.04); filter: brightness(1.08); }
+  .pile-info { font-size: 11px; color: #cbd5e1; font-weight: 700; }
+
+  /* Floating Damage Text */
+  .float-num {
+    position: absolute; z-index: 60; font-size: 22px; font-weight: 900;
+    pointer-events: none; text-shadow: 0 2px 6px #000;
+    animation: floatUp 0.95s ease-out forwards;
+  }
+  @keyframes floatUp {
+    0% { transform: translateY(0) scale(0.8); opacity: 1; }
+    30% { transform: translateY(-20px) scale(1.18); opacity: 1; }
+    100% { transform: translateY(-58px) scale(0.95); opacity: 0; }
+  }
+
+  /* MODALS */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(3,7,12,0.82); backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: min(640px, 95vw); max-height: 90vh; overflow-y: auto;
+    background: linear-gradient(160deg, #10202b, #09131a);
+    border: 2px solid rgba(56,189,248,0.45); border-radius: 16px;
+    padding: 20px 22px; box-shadow: 0 24px 64px rgba(0,0,0,0.8);
+    text-align: center;
+  }
+  .modal h2 { font-size: 22px; margin-bottom: 8px; color: #67e8f9; }
+  .modal p { font-size: 13px; line-height: 1.5; color: #cbd5e1; margin-bottom: 12px; }
+  .btn-primary {
+    background: linear-gradient(135deg, #06b6d4, #2563eb);
+    color: #fff; border: none; border-radius: 10px;
+    padding: 10px 20px; font-size: 13px; font-weight: 800; cursor: pointer;
+  }
+  .btn-primary:hover { filter: brightness(1.12); }
+  .btn-secondary {
+    background: rgba(51,65,85,0.85); color: #e2e8f0;
+    border: 1px solid rgba(148,163,184,0.35); border-radius: 10px;
+    padding: 10px 16px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .draft-row {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 16px 0;
+  }
+  .draft-row .card:hover { transform: translateY(-8px) scale(1.05); }
+
+  /* Landscape Mobile Polish */
+  @media (max-height: 520px) {
+    #topbar { height: 40px; font-size: 11px; }
+    .sprite-wrap { height: 150px; }
+    .sprite-wrap svg { max-height: 145px; }
+    #battle-dock { height: 148px; }
+    .card { width: 108px; min-width: 102px; height: 134px; padding: 6px; }
+    .card-art { height: 34px; font-size: 20px; }
+    .card-desc { font-size: 9px; }
+    #energy-orb { width: 56px; height: 56px; font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOP BAR -->
+  <div id="topbar">
+    <div class="tb-group">
+      <div class="stat-pill">❤️ <span id="top-hp">75/75</span></div>
+      <div class="stat-pill">🪙 <span id="top-gold">50</span></div>
+      <div class="stat-pill">🗺️ <span id="top-floor">Row 1/6</span></div>
+      <div class="stat-pill">🃏 <span id="top-deck">10</span></div>
+    </div>
+    <div class="tb-group">
+      <button class="tb-btn" id="btn-map" style="display:none;">🗺️ Map</button>
+      <button class="tb-btn" id="btn-tut">? Tutorial</button>
+      <button class="tb-btn" id="btn-mute">🔊 SFX</button>
+    </div>
+  </div>
+
+  <!-- MAP SCREEN (Inscryption Style) -->
+  <div id="map-screen" class="screen active">
+    <div id="map-canvas-wrap">
+      <svg id="map-svg" viewBox="0 0 920 560" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="map-legend">
+        <span>💀 Battle</span>
+        <span>🔥 Rest (+30% HP)</span>
+        <span>✨ Card Shrine</span>
+        <span>⚔️ Elite</span>
+        <span>☣️ Gas Mutant Boss</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- BATTLE SCREEN -->
+  <div id="battle-screen" class="screen">
+    <!-- Atmospheric Slay the Spire-style ruined cavern backdrop -->
+    <svg id="bg-ruins" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0b2d3b"/>
+          <stop offset="100%" stop-color="#041118"/>
+        </linearGradient>
+        <radialGradient id="torchG" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(251,191,36,0.75)"/>
+          <stop offset="45%" stop-color="rgba(234,88,12,0.25)"/>
+          <stop offset="100%" stop-color="rgba(234,88,12,0)"/>
+        </radialGradient>
+      </defs>
+      <rect width="1280" height="720" fill="url(#skyG)"/>
+      <!-- Distant arches -->
+      <path d="M120 480 V240 Q120 120 260 120 Q400 120 400 240 V480 Z" fill="#071e27" stroke="#164e63" stroke-width="4"/>
+      <path d="M490 480 V210 Q490 95 640 95 Q790 95 790 210 V480 Z" fill="#061922" stroke="#155e75" stroke-width="4"/>
+      <path d="M880 480 V240 Q880 120 1020 120 Q1160 120 1160 240 V480 Z" fill="#071e27" stroke="#164e63" stroke-width="4"/>
+      <!-- Hanging neon-torch lights -->
+      <circle cx="445" cy="235" r="78" fill="url(#torchG)"/>
+      <circle cx="835" cy="235" r="78" fill="url(#torchG)"/>
+      <rect x="441" y="228" width="8" height="22" rx="2" fill="#451a03"/>
+      <rect x="831" y="228" width="8" height="22" rx="2" fill="#451a03"/>
+      <ellipse cx="445" cy="222" rx="7" ry="12" fill="#fde047"/>
+      <ellipse cx="835" cy="222" rx="7" ry="12" fill="#fde047"/>
+      <!-- Cobblestone floor -->
+      <polygon points="0,465 1280,465 1280,720 0,720" fill="#0b151e"/>
+      <line x1="0" y1="465" x2="1280" y2="465" stroke="#1e3a4c" stroke-width="3"/>
+      <g stroke="#162936" stroke-width="2" opacity="0.65">
+        <line x1="160" y1="465" x2="20" y2="720"/>
+        <line x1="400" y1="465" x2="320" y2="720"/>
+        <line x1="640" y1="465" x2="640" y2="720"/>
+        <line x1="880" y1="465" x2="960" y2="720"/>
+        <line x1="1120" y1="465" x2="1260" y2="720"/>
+        <line x1="0" y1="530" x2="1280" y2="530"/>
+        <line x1="0" y1="610" x2="1280" y2="610"/>
+      </g>
+    </svg>
+
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- Shaker Heat Panel -->
+    <div id="heat-panel">
+      <div id="heat-label">SHAKER HEAT: <span id="heat-val">0%</span> — <span id="heat-state">NORMAL</span></div>
+      <div class="heat-track">
+        <div class="heat-sweetspot" title="Overclock Zone (50-85%): +50% DMG"></div>
+        <div id="heat-fill"></div>
+      </div>
+    </div>
+
+    <!-- Fighters -->
+    <div class="arena">
+      <!-- PLAYER: Lychefe -->
+      <div class="fighter-col" id="player-col">
+        <div class="sprite-wrap" id="player-sprite"></div>
+        <div class="fighter-hud">
+          <div class="fighter-name"><span>Lychefe</span><span id="p-hp-lbl">75/75</span></div>
+          <div class="hp-bar"><div class="hp-fill player" id="p-hp-fill" style="width:100%"></div><div class="hp-text" id="p-hp-txt">75 / 75</div></div>
+          <div class="status-row" id="p-status"></div>
+        </div>
+      </div>
+
+      <!-- ENEMY -->
+      <div class="fighter-col" id="enemy-col">
+        <div id="enemy-intent">⚔️ 8</div>
+        <div class="sprite-wrap" id="enemy-sprite"></div>
+        <div class="fighter-hud">
+          <div class="fighter-name"><span id="e-name">Armored Stego-Bot</span><span id="e-hp-lbl">50/50</span></div>
+          <div class="hp-bar"><div class="hp-fill" id="e-hp-fill" style="width:100%"></div><div class="hp-text" id="e-hp-txt">50 / 50</div></div>
+          <div class="status-row" id="e-status"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DOCK -->
+    <div id="battle-dock">
+      <div id="energy-orb">3/3<span>ENERGY</span></div>
+      <div id="hand"></div>
+      <div id="dock-right">
+        <div class="pile-info">Draw: <span id="draw-cnt">0</span> | Discard: <span id="disc-cnt">0</span></div>
+        <button id="end-turn-btn">END TURN ⏭️</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TUTORIAL MODAL -->
+<div class="modal-backdrop" id="tut-modal">
+  <div class="modal">
+    <h2 id="tut-title">Selamat Datang di Brew or Bust!</h2>
+    <p id="tut-body"></p>
+    <div style="display:flex; justify-content:center; gap:10px; margin-top:16px;">
+      <button class="btn-secondary" id="tut-skip">Skip</button>
+      <button class="btn-primary" id="tut-next">Lanjut →</button>
+    </div>
+  </div>
+</div>
+
+<!-- EVENT MODAL (Campfire / Card Shrine / Reward / Game Over / Victory) -->
+<div class="modal-backdrop" id="event-modal">
+  <div class="modal" id="event-body"></div>
+</div>
+
+<script>
+// === WEB AUDIO SFX ===
+let audioCtx = null, muted = false;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function sfx(type) {
+  if (muted) return;
+  try {
+    initAudio();
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    if (type === 'attack') {
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.16);
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      o.start(t); o.stop(t + 0.19);
+    } else if (type === 'buff') {
+      o.type = 'triangle'; o.frequency.setValueAtTime(340, t); o.frequency.exponentialRampToValueAtTime(680, t + 0.22);
+      g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      o.start(t); o.stop(t + 0.25);
+    } else if (type === 'debuff') {
+      o.type = 'square'; o.frequency.setValueAtTime(280, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.22);
+      g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      o.start(t); o.stop(t + 0.25);
+    } else if (type === 'overheat') {
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.45);
+      g.gain.setValueAtTime(0.28, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
+      o.start(t); o.stop(t + 0.47);
+    } else if (type === 'click') {
+      o.type = 'sine'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(320, t + 0.06);
+      g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      o.start(t); o.stop(t + 0.08);
+    }
+  } catch(e){}
+}
+
+// === CARD DATABASE ===
+const CARDS = {
+  neon_slash: { id:'neon_slash', name:'Neon Splash', type:'attack', cost:1, heat:12, icon:'🗡️', desc:'Deal 6 DMG.', fn: s => dealDmg(6) },
+  ice_guard: { id:'ice_guard', name:'Ice Cube Guard', type:'skill', cost:1, heat:-15, icon:'🧊', desc:'Gain 6 Block. -15% Heat.', fn: s => gainBlock(6) },
+  shake_blast: { id:'shake_blast', name:'Turbo Shake', type:'attack', cost:2, heat:25, icon:'🍸', desc:'Deal 12 DMG. +25% Heat.', fn: s => dealDmg(12) },
+  lime_tonic: { id:'lime_tonic', name:'Lime Adrenaline', type:'buff', cost:1, heat:10, icon:'🍋', desc:'Gain +2 Strength.', fn: s => addStatus(state.pStatus, 'str', 2) },
+  acid_spritz: { id:'acid_spritz', name:'Acid Spritz', type:'debuff', cost:1, heat:8, icon:'🧪', desc:'Apply 2 Vulnerable.', fn: s => addStatus(state.eStatus, 'vuln', 2) },
+  chilled_mist: { id:'chilled_mist', name:'Chilled Mist', type:'debuff', cost:1, heat:-20, icon:'❄️', desc:'Apply 2 Weak. -20% Heat.', fn: s => addStatus(state.eStatus, 'weak', 2) },
+  flame_garnish: { id:'flame_garnish', name:'Flame Garnish', type:'debuff', cost:1, heat:20, icon:'🔥', desc:'Apply 4 Burn to enemy.', fn: s => addStatus(state.eStatus, 'burn', 4) },
+  chrome_barrier: { id:'chrome_barrier', name:'Chrome Barrier', type:'buff', cost:1, heat:-10, icon:'🛡️', desc:'Gain +2 Dexterity & 4 Block.', fn: s => { addStatus(state.pStatus,'dex',2); gainBlock(4); } },
+  herbal_regen: { id:'herbal_regen', name:'Mint Recovery', type:'buff', cost:1, heat:-10, icon:'🌿', desc:'Gain 3 Regen (heal/turn).', fn: s => addStatus(state.pStatus, 'regen', 3) },
+  overclock_pop: { id:'overclock_pop', name:'Overclock Pop', type:'attack', cost:2, heat:30, icon:'💥', desc:'Deal 15 DMG. +15% Heat bonus.', fn: s => dealDmg(15) },
+  purify_shot: { id:'purify_shot', name:'Purify Shot', type:'skill', cost:0, heat:-25, icon:'✨', desc:'Clear debuffs & -25% Heat.', fn: s => { state.pStatus.vuln=0; state.pStatus.weak=0; state.pStatus.burn=0; sfx('buff'); } },
+  double_pour: { id:'double_pour', name:'Double Pour', type:'attack', cost:1, heat:16, icon:'🥃', desc:'Deal 4 DMG twice.', fn: s => { dealDmg(4); setTimeout(()=>dealDmg(4), 180); } }
+};
+
+const STARTER_DECK = ['neon_slash','neon_slash','neon_slash','ice_guard','ice_guard','ice_guard','shake_blast','acid_spritz','lime_tonic','chilled_mist'];
+const REWARD_POOL = ['chrome_barrier','herbal_regen','flame_garnish','overclock_pop','purify_shot','double_pour','lime_tonic','acid_spritz','chilled_mist','shake_blast'];
+
+// === SVG SPRITES (Lychefe + 4 Reference Monsters) ===
+function getLychefeSVG(heat=0) {
+  const glow = heat >= 85 ? '#ef4444' : heat >= 50 ? '#f59e0b' : '#22d3ee';
+  return `<svg viewBox="0 0 220 260" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="shakerG" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${glow}" stop-opacity="0.9"/>
+        <stop offset="100%" stop-color="${glow}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="106" cy="245" rx="64" ry="11" fill="rgba(0,0,0,0.45)"/>
+    <!-- Boots -->
+    <path d="M74 218 L94 218 L96 242 L68 242 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+    <path d="M114 218 L136 218 L142 242 L112 242 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+    <!-- Legs (tights tattoo left, bare right) -->
+    <rect x="78" y="168" width="16" height="52" fill="#475569"/>
+    <path d="M80 180 L92 188 M82 198 L93 206" stroke="#f472b6" stroke-width="2" opacity="0.7"/>
+    <rect x="116" y="168" width="16" height="52" fill="#f1d5c6"/>
+    <!-- Lime shorts -->
+    <path d="M74 148 L136 148 L134 176 L108 176 L104 166 L100 176 L76 176 Z" fill="#a3e635" stroke="#4d7c0f" stroke-width="2"/>
+    <!-- Oversized techwear puffer jacket -->
+    <path d="M50 88 Q62 66 105 66 Q148 66 160 92 L166 164 L132 168 L128 112 L84 112 L78 168 L44 162 Z" fill="#94a3b8" stroke="#334155" stroke-width="3"/>
+    <!-- Neon pink & lime jacket accents -->
+    <path d="M52 94 Q68 86 82 96 L80 128 L50 122 Z" fill="#e879f9" opacity="0.88"/>
+    <path d="M132 94 Q148 86 158 98 L158 130 L134 128 Z" fill="#e879f9" opacity="0.82"/>
+    <path d="M76 74 Q106 86 136 74 L126 94 Q106 100 84 94 Z" fill="#bef264" opacity="0.9"/>
+    <!-- Hanging straps -->
+    <line x1="62" y1="162" x2="60" y2="196" stroke="#334155" stroke-width="3"/>
+    <line x1="150" y1="164" x2="152" y2="198" stroke="#334155" stroke-width="3"/>
+    <!-- Scarf / collar -->
+    <path d="M84 68 Q106 80 126 68 L122 86 Q106 94 88 86 Z" fill="#1e293b"/>
+    <!-- Head -->
+    <circle cx="106" cy="48" r="24" fill="#fce7dc" stroke="#334155" stroke-width="1.5"/>
+    <!-- Eyes (violet) -->
+    <ellipse cx="97" cy="50" rx="4.5" ry="5" fill="#c084fc"/>
+    <ellipse cx="115" cy="50" rx="4.5" ry="5" fill="#c084fc"/>
+    <circle cx="98" cy="48.5" r="1.8" fill="#fff"/>
+    <circle cx="116" cy="48.5" r="1.8" fill="#fff"/>
+    <!-- Hair (silver ice-blue bob) -->
+    <path d="M78 48 Q78 16 108 16 Q136 18 134 52 Q128 38 114 34 Q96 36 82 56 Z" fill="#dbeafe" stroke="#475569" stroke-width="1.8"/>
+    <!-- Antenna headband -->
+    <path d="M83 32 Q106 18 128 32" fill="none" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/>
+    <line x1="94" y1="22" x2="88" y2="4" stroke="#1e293b" stroke-width="3"/>
+    <!-- Floating Reactive Shaker -->
+    <circle cx="176" cy="118" r="30" fill="url(#shakerG)"/>
+    <g transform="translate(164,96) rotate(-14)">
+      <rect x="0" y="10" width="24" height="32" rx="4" fill="#0f172a" stroke="${glow}" stroke-width="2.5"/>
+      <polygon points="3,10 21,10 17,0 7,0" fill="#cbd5e1" stroke="${glow}" stroke-width="1.5"/>
+      <rect x="4" y="18" width="16" height="14" rx="2" fill="${glow}" opacity="0.75"/>
+    </g>
+  </svg>`;
+}
+
+function getEnemySVG(kind) {
+  if (kind === 'stego') {
+    return `<svg viewBox="0 0 240 220" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="120" cy="204" rx="82" ry="12" fill="rgba(0,0,0,0.45)"/>
+      <!-- Back cyan spines -->
+      <path d="M56 100 L42 64 L78 82 Z M84 78 L80 34 L110 68 Z M116 70 L122 28 L146 66 Z M148 76 L164 40 L176 82 Z" fill="#0f172a" stroke="#22d3ee" stroke-width="2.5" stroke-dasharray="6,3"/>
+      <!-- Body armor -->
+      <path d="M40 144 Q48 78 122 72 Q196 74 206 132 L192 178 L168 178 L164 198 L142 198 L142 172 L94 172 L90 198 L68 198 L64 166 Z" fill="#1e293b" stroke="#0f172a" stroke-width="3"/>
+      <path d="M62 118 Q120 96 184 114" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-dasharray="8,5"/>
+      <path d="M56 144 Q120 124 192 140" fill="none" stroke="#22d3ee" stroke-width="2" stroke-dasharray="8,5"/>
+      <!-- Head -->
+      <path d="M36 128 L72 116 L76 148 L44 156 Z" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+      <polygon points="48,130 62,126 60,136 46,138" fill="#22d3ee"/>
+    </svg>`;
+  }
+  if (kind === 'crawler') {
+    return `<svg viewBox="0 0 240 220" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="120" cy="204" rx="76" ry="12" fill="rgba(0,0,0,0.45)"/>
+      <!-- Spider legs -->
+      <path d="M84 134 L42 108 L22 196 M96 142 L68 164 L54 204 M156 134 L198 108 L218 196 M144 142 L172 164 L186 204" fill="none" stroke="#7f1d1d" stroke-width="11" stroke-linecap="round"/>
+      <path d="M84 134 L42 108 L22 196 M156 134 L198 108 L218 196" fill="none" stroke="#1f2937" stroke-width="6" stroke-linecap="round"/>
+      <!-- Pale flesh torso -->
+      <ellipse cx="120" cy="116" rx="54" ry="44" fill="#cbd5e1" stroke="#334155" stroke-width="3"/>
+      <path d="M82 96 Q120 76 158 96" fill="none" stroke="#475569" stroke-width="4"/>
+      <!-- Red optical eyes -->
+      <circle cx="98" cy="110" r="10" fill="#ef4444" stroke="#450a0a" stroke-width="3"/>
+      <circle cx="98" cy="110" r="4" fill="#fecaca"/>
+      <circle cx="142" cy="110" r="10" fill="#ef4444" stroke="#450a0a" stroke-width="3"/>
+      <circle cx="142" cy="110" r="4" fill="#fecaca"/>
+      <path d="M104 134 L136 134" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (kind === 'cctv') {
+    return `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="120" cy="222" rx="72" ry="11" fill="rgba(0,0,0,0.45)"/>
+      <!-- Cables & mutant legs -->
+      <path d="M90 156 L72 216 M150 156 L168 216" stroke="#65a30d" stroke-width="14" stroke-linecap="round"/>
+      <path d="M92 140 Q120 190 148 140 L146 200 L94 200 Z" fill="#334155" stroke="#0f172a" stroke-width="2"/>
+      <!-- Flesh coat -->
+      <path d="M76 92 L164 92 L152 162 L88 162 Z" fill="#a3a86b" stroke="#365314" stroke-width="3"/>
+      <!-- Neck -->
+      <rect x="110" y="64" width="20" height="32" fill="#475569"/>
+      <!-- CCTV Camera Head -->
+      <g transform="rotate(-12 110 56)">
+        <rect x="64" y="34" width="92" height="38" rx="6" fill="#64748b" stroke="#0f172a" stroke-width="3"/>
+        <rect x="82" y="42" width="32" height="12" fill="#facc15"/>
+        <path d="M88 42 L82 54 M98 42 L92 54 M108 42 L102 54" stroke="#0f172a" stroke-width="3"/>
+        <circle cx="64" cy="53" r="10" fill="#1e293b" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="64" cy="53" r="4" fill="#ef4444"/>
+      </g>
+    </svg>`;
+  }
+  // Gas Mutant Boss
+  return `<svg viewBox="0 0 260 260" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="130" cy="240" rx="94" ry="13" fill="rgba(0,0,0,0.5)"/>
+    <!-- Hunchback mutant torso -->
+    <path d="M52 138 Q62 34 148 40 Q218 52 214 146 Q180 184 128 168 Z" fill="#6b7a4a" stroke="#2d361d" stroke-width="3"/>
+    <!-- Massive arms -->
+    <path d="M62 128 L34 226 L88 228 L96 154 Z" fill="#c79b74" stroke="#5c4028" stroke-width="3"/>
+    <path d="M174 114 L218 226 L160 232 L144 150 Z" fill="#c79b74" stroke="#5c4028" stroke-width="3"/>
+    <!-- Purple chemical vials on right arm -->
+    <rect x="182" y="142" width="34" height="16" rx="6" transform="rotate(-18 199 150)" fill="#a855f7" stroke="#bae6fd" stroke-width="2.5"/>
+    <rect x="190" y="172" width="34" height="16" rx="6" transform="rotate(-12 207 180)" fill="#a855f7" stroke="#bae6fd" stroke-width="2.5"/>
+    <!-- Gas mask -->
+    <ellipse cx="96" cy="96" rx="30" ry="26" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+    <circle cx="84" cy="92" r="11" fill="#c084fc" stroke="#1e1b4b" stroke-width="3"/>
+    <!-- Gas hose & green canister -->
+    <path d="M88 120 Q82 146 72 162" fill="none" stroke="#eab308" stroke-width="8" stroke-linecap="round"/>
+    <rect x="46" y="160" width="44" height="32" rx="6" fill="#4d7c0f" stroke="#1a2e05" stroke-width="3"/>
+    <text x="68" y="180" fill="#ecfccb" font-size="10" font-weight="bold" text-anchor="middle">TOXIC</text>
+  </svg>`;
+}
+
+// === INSCRYPTION-STYLE MAP DATA ===
+const MAP_NODES = [
+  // row 0 (bottom start)
+  { id:'r0_0', row:0, x:460, y:490, type:'battle', next:['r1_0','r1_1'] },
+  // row 1
+  { id:'r1_0', row:1, x:270, y:405, type:'shrine', next:['r2_0','r2_1'] },
+  { id:'r1_1', row:1, x:650, y:405, type:'battle', next:['r2_1','r2_2'] },
+  // row 2
+  { id:'r2_0', row:2, x:180, y:315, type:'battle', next:['r3_0'] },
+  { id:'r2_1', row:2, x:460, y:315, type:'rest', next:['r3_0','r3_1'] },
+  { id:'r2_2', row:2, x:740, y:315, type:'shrine', next:['r3_1'] },
+  // row 3
+  { id:'r3_0', row:3, x:310, y:225, type:'elite', next:['r4_0','r4_1'] },
+  { id:'r3_1', row:3, x:610, y:225, type:'battle', next:['r4_1'] },
+  // row 4
+  { id:'r4_0', row:4, x:350, y:142, type:'shrine', next:['boss'] },
+  { id:'r4_1', row:4, x:580, y:142, type:'rest', next:['boss'] },
+  // row 5 (Boss)
+  { id:'boss', row:5, x:460, y:68, type:'boss', next:[] }
+];
+
+// === GAME STATE ===
+const state = {
+  hp: 75, maxHp: 75, gold: 50,
+  deck: [...STARTER_DECK],
+  currentNodeId: null, visited: [], available: ['r0_0'],
+  energy: 3, maxEnergy: 3, heat: 0,
+  draw: [], hand: [], discard: [],
+  pBlock: 0, pStatus: { str:0, dex:0, regen:0, vuln:0, weak:0, burn:0 },
+  enemy: null, eBlock: 0, eStatus: { str:0, vuln:0, weak:0, burn:0 },
+  enemyIntent: null, inBattle: false
+};
+
+// === RENDER MAP ===
+function renderMap() {
+  const svg = document.getElementById('map-svg');
+  let html = `
+    <!-- Decorative terrain (mountains, trees, teal river) -->
+    <path d="M0 440 Q210 470 360 390 T720 260 T920 140 L920 215 Q700 320 400 440 T0 515 Z" fill="#5e969e" opacity="0.65"/>
+    <path d="M80 180 L145 75 L210 180 Z M130 180 L190 92 L250 180 Z" fill="#9c7242" opacity="0.55"/>
+    <path d="M680 190 L755 68 L830 190 Z M740 190 L800 95 L860 190 Z" fill="#9c7242" opacity="0.55"/>
+    <path d="M360 220 L430 120 L500 220 Z" fill="#8f6537" opacity="0.45"/>
+    <g fill="#5c4223" opacity="0.55">
+      <polygon points="85,390 100,350 115,390"/><polygon points="115,410 130,370 145,410"/>
+      <polygon points="810,380 826,338 842,380"/><polygon points="842,400 856,362 870,400"/>
+      <polygon points="500,455 514,422 528,455"/><polygon points="750,248 764,214 778,248"/>
+    </g>
+  `;
+  // Dotted edges
+  MAP_NODES.forEach(n => {
+    n.next.forEach(nid => {
+      const target = MAP_NODES.find(x => x.id === nid);
+      if (target) {
+        html += `<line x1="${n.x}" y1="${n.y}" x2="${target.x}" y2="${target.y}" stroke="#3b2611" stroke-width="4" stroke-dasharray="8,8" opacity="0.78"/>`;
+      }
+    });
+  });
+  // Nodes
+  const iconMap = { battle:'💀', rest:'🔥', shrine:'✨', elite:'⚔️', boss:'☣️' };
+  const fillMap = { battle:'#2b1d0e', rest:'#7c2d12', shrine:'#1e3a8a', elite:'#7f1d1d', boss:'#4c1d95' };
+  MAP_NODES.forEach(n => {
+    const isAvail = state.available.includes(n.id);
+    const isVis = state.visited.includes(n.id);
+    const cls = isAvail ? 'available' : isVis ? 'visited' : 'locked';
+    const r = n.type === 'boss' ? 28 : 21;
+    html += `<g class="map-node ${cls}" data-id="${n.id}" transform="translate(${n.x},${n.y})">
+      <circle class="node-ring" r="${r}" fill="${fillMap[n.type]}" stroke="${isVis?'#84cc16':'#d6b47c'}" stroke-width="3"/>
+      <text y="7" text-anchor="middle" font-size="${n.type==='boss'?24:18}">${iconMap[n.type]}</text>
+    </g>`;
+  });
+  svg.innerHTML = html;
+  svg.querySelectorAll('.map-node.available').forEach(el => {
+    el.addEventListener('click', () => enterNode(el.dataset.id));
+  });
+  updateTopBar();
+}
+
+function enterNode(id) {
+  sfx('click');
+  const node = MAP_NODES.find(n => n.id === id);
+  state.currentNodeId = id;
+  state.visited.push(id);
+  state.available = [...node.next];
+  if (node.type === 'rest') return openRestModal();
+  if (node.type === 'shrine') return openDraftModal('✨ Card Shrine', 'Pilih 1 kartu baru untuk ditambahkan ke deck Lychefe!');
+  startBattle(node);
+}
+
+// === BATTLE LOGIC ===
+function startBattle(node) {
+  state.inBattle = true;
+  document.getElementById('map-screen').classList.remove('active');
+  document.getElementById('battle-screen').classList.add('active');
+  document.getElementById('btn-map').style.display = 'inline-block';
+
+  // Scaling enemy by row
+  const row = node.row;
+  let e;
+  if (node.type === 'boss') e = { name:'Gas Mutant (BOSS)', kind:'boss', maxHp:115, hp:115, dmg:13, block:8 };
+  else if (node.type === 'elite') e = { name:'CCTV Stalker (ELITE)', kind:'cctv', maxHp:74 + row*4, hp:74 + row*4, dmg:10 + row, block:6 };
+  else if (row >= 2) e = { name:'Bio-Crawler', kind:'crawler', maxHp:50 + row*5, hp:50 + row*5, dmg:8 + row, block:5 };
+  else e = { name:'Armored Stego-Bot', kind:'stego', maxHp:42 + row*6, hp:42 + row*6, dmg:7 + row, block:5 };
+
+  state.enemy = e;
+  state.eBlock = 0; state.eStatus = { str:0, vuln:0, weak:0, burn:0 };
+  state.pBlock = 0; state.pStatus = { str:0, dex:0, regen:0, vuln:0, weak:0, burn:0 };
+  state.heat = 0;
+  state.draw = shuffle([...state.deck]);
+  state.hand = []; state.discard = [];
+  rollEnemyIntent();
+  startPlayerTurn();
+}
+
+function shuffle(a) {
+  for (let i=a.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+}
+
+function startPlayerTurn() {
+  state.energy = state.maxEnergy;
+  state.pBlock = 0;
+  if (state.pStatus.regen > 0) {
+    state.hp = Math.min(state.maxHp, state.hp + state.pStatus.regen);
+    spawnFloat('player-col', `+${state.pStatus.regen} HP`, '#4ade80');
+  }
+  drawCards(5);
+  renderBattle();
+}
+
+function drawCards(n) {
+  for (let i=0;i<n;i++) {
+    if (state.draw.length === 0) {
+      if (state.discard.length === 0) break;
+      state.draw = shuffle(state.discard);
+      state.discard = [];
+    }
+    state.hand.push(state.draw.pop());
+  }
+}
+
+function playCard(idx) {
+  if (!state.inBattle) return;
+  const cid = state.hand[idx];
+  const card = CARDS[cid];
+  if (!card || card.cost > state.energy) return;
+
+  state.energy -= card.cost;
+  state.hand.splice(idx, 1);
+  state.discard.push(cid);
+
+  // Heat update
+  state.heat = Math.max(0, state.heat + (card.heat || 0));
+  if (card.type === 'attack') {
+    sfx('attack');
+    animClass('player-sprite', 'lunge-right', 220);
+  } else if (card.type === 'buff') sfx('buff');
+  else if (card.type === 'debuff') sfx('debuff');
+  else sfx('click');
+
+  card.fn(state);
+
+  // Check Overheat (100%)
+  if (state.heat >= 100) {
+    sfx('overheat');
+    state.heat = 0;
+    state.hp = Math.max(0, state.hp - 8);
+    spawnFloat('player-col', 'OVERHEAT -8!', '#ef4444');
+    animClass('player-sprite', 'hit-flash', 260);
+  }
+
+  renderBattle();
+  checkBattleEnd();
+}
+
+function dealDmg(base) {
+  let d = base + (state.pStatus.str || 0);
+  if (state.heat >= 50 && state.heat <= 85) d = Math.round(d * 1.5); // Overclock bonus
+  if (state.pStatus.weak > 0) d = Math.round(d * 0.75);
+  if (state.eStatus.vuln > 0) d = Math.round(d * 1.5);
+  d = Math.max(1, d);
+  let left = d;
+  if (state.eBlock > 0) {
+    const ab = Math.min(state.eBlock, left);
+    state.eBlock -= ab; left -= ab;
+  }
+  state.enemy.hp = Math.max(0, state.enemy.hp - left);
+  spawnFloat('enemy-col', `-${d}`, state.heat >= 50 ? '#fbbf24' : '#f87171');
+  animClass('enemy-sprite', 'hit-flash', 180);
+}
+
+function gainBlock(base) {
+  const b = Math.max(0, base + (state.pStatus.dex || 0));
+  state.pBlock += b;
+  spawnFloat('player-col', `+${b} BLK`, '#38bdf8');
+}
+
+function addStatus(obj, key, val) {
+  obj[key] = (obj[key] || 0) + val;
+}
+
+function rollEnemyIntent() {
+  const r = Math.random();
+  const base = state.enemy.dmg;
+  if (r < 0.55) state.enemyIntent = { type:'attack', val: base };
+  else if (r < 0.8) state.enemyIntent = { type:'defend', val: state.enemy.block + 4 };
+  else state.enemyIntent = { type:'debuff', val: Math.max(4, base - 2) };
+}
+
+function endTurn() {
+  if (!state.inBattle) return;
+  sfx('click');
+  state.discard.push(...state.hand);
+  state.hand = [];
+
+  // Enemy Burn tick
+  if (state.eStatus.burn > 0) {
+    state.enemy.hp = Math.max(0, state.enemy.hp - state.eStatus.burn);
+    spawnFloat('enemy-col', `-${state.eStatus.burn} BURN`, '#fb923c');
+    state.eStatus.burn = Math.max(0, state.eStatus.burn - 1);
+  }
+  if (checkBattleEnd()) return;
+
+  // Enemy Action
+  const it = state.enemyIntent;
+  state.eBlock = 0;
+  if (it.type === 'attack' || it.type === 'debuff') {
+    animClass('enemy-sprite', 'lunge-left', 220);
+    let d = it.val;
+    if (state.eStatus.weak > 0) d = Math.round(d * 0.75);
+    if (state.pStatus.vuln > 0) d = Math.round(d * 1.5);
+    let left = d;
+    if (state.pBlock > 0) { const ab = Math.min(state.pBlock, left); state.pBlock -= ab; left -= ab; }
+    state.hp = Math.max(0, state.hp - left);
+    spawnFloat('player-col', left > 0 ? `-${left}` : 'BLOCKED', left > 0 ? '#ef4444' : '#38bdf8');
+    if (left > 0) animClass('player-sprite', 'hit-flash', 200);
+    if (it.type === 'debuff') addStatus(state.pStatus, 'vuln', 1);
+    sfx('attack');
+  } else {
+    state.eBlock += it.val;
+    spawnFloat('enemy-col', `+${it.val} BLK`, '#38bdf8');
+  }
+
+  // Decay durations
+  ['vuln','weak'].forEach(k => {
+    if (state.pStatus[k] > 0) state.pStatus[k]--;
+    if (state.eStatus[k] > 0) state.eStatus[k]--;
+  });
+
+  if (checkBattleEnd()) return;
+  rollEnemyIntent();
+  startPlayerTurn();
+}
+
+function checkBattleEnd() {
+  if (state.hp <= 0) {
+    state.inBattle = false;
+    showEventModal(`<h2>💀 Shift Berakhir</h2><p>Lychefe kehabisan HP di lantai ini. Coba atur suhu Overclock dan kombinasi Block/Debuff lagi!</p><button class="btn-primary" onclick="location.reload()">Main Lagi</button>`);
+    return true;
+  }
+  if (state.enemy && state.enemy.hp <= 0) {
+    state.inBattle = false;
+    const node = MAP_NODES.find(n => n.id === state.currentNodeId);
+    if (node.type === 'boss') {
+      showEventModal(`<h2>🏆 Kemenangan Penuh!</h2><p>Kamu berhasil menumbangkan <b>Gas Mutant Boss</b> dan menyelesaikan Brew or Bust — Lychefe Edition!</p><button class="btn-primary" onclick="location.reload()">Main Lagi</button>`);
+    } else {
+      state.gold += 25;
+      openDraftModal('🎉 Menang! +25 Gold', 'Pilih 1 kartu baru sebelum kembali ke Peta.');
+    }
+    return true;
+  }
+  return false;
+}
+
+// === RENDER BATTLE ===
+function renderBattle() {
+  document.getElementById('player-sprite').innerHTML = getLychefeSVG(state.heat);
+  document.getElementById('enemy-sprite').innerHTML = getEnemySVG(state.enemy.kind);
+  document.getElementById('e-name').textContent = state.enemy.name;
+
+  document.getElementById('p-hp-lbl').textContent = `${state.hp}/${state.maxHp}`;
+  document.getElementById('p-hp-txt').textContent = `${state.hp} / ${state.maxHp}`;
+  document.getElementById('p-hp-fill').style.width = `${Math.max(0, state.hp/state.maxHp*100)}%`;
+
+  document.getElementById('e-hp-lbl').textContent = `${state.enemy.hp}/${state.enemy.maxHp}`;
+  document.getElementById('e-hp-txt').textContent = `${state.enemy.hp} / ${state.enemy.maxHp}`;
+  document.getElementById('e-hp-fill').style.width = `${Math.max(0, state.enemy.hp/state.enemy.maxHp*100)}%`;
+
+  // Status badges
+  const mkBadges = (blk, st) => {
+    let h = '';
+    if (blk > 0) h += `<span class="badge b-block">🛡️ ${blk}</span>`;
+    if (st.str > 0) h += `<span class="badge b-str">💪 STR ${st.str}</span>`;
+    if (st.dex > 0) h += `<span class="badge b-dex">🌀 DEX ${st.dex}</span>`;
+    if (st.regen > 0) h += `<span class="badge b-regen">🌿 REG ${st.regen}</span>`;
+    if (st.vuln > 0) h += `<span class="badge b-vuln">💔 VULN ${st.vuln}</span>`;
+    if (st.weak > 0) h += `<span class="badge b-weak">🫧 WEAK ${st.weak}</span>`;
+    if (st.burn > 0) h += `<span class="badge b-burn">🔥 BRN ${st.burn}</span>`;
+    return h;
+  };
+  document.getElementById('p-status').innerHTML = mkBadges(state.pBlock, state.pStatus);
+  document.getElementById('e-status').innerHTML = mkBadges(state.eBlock, state.eStatus);
+
+  // Enemy intent
+  const it = state.enemyIntent;
+  document.getElementById('enemy-intent').textContent =
+    it.type === 'attack' ? `⚔️ Attack ${it.val}` :
+    it.type === 'defend' ? `🛡️ Block ${it.val}` : `🧪 Atk ${it.val} + Vuln`;
+
+  // Heat
+  document.getElementById('heat-val').textContent = `${state.heat}%`;
+  const hf = document.getElementById('heat-fill');
+  hf.style.width = `${Math.min(100, state.heat)}%`;
+  const hs = document.getElementById('heat-state');
+  if (state.heat >= 85) { hs.textContent = 'DANGER!'; hs.style.color = '#ef4444'; hf.style.background = '#ef4444'; }
+  else if (state.heat >= 50) { hs.textContent = 'OVERCLOCK (+50% DMG)'; hs.style.color = '#fbbf24'; hf.style.background = 'linear-gradient(90deg,#f59e0b,#ef4444)'; }
+  else { hs.textContent = 'NORMAL'; hs.style.color = '#67e8f9'; hf.style.background = 'linear-gradient(90deg,#06b6d4,#22d3ee)'; }
+
+  // Energy & piles
+  document.getElementById('energy-orb').innerHTML = `${state.energy}/${state.maxEnergy}<span>ENERGY</span>`;
+  document.getElementById('draw-cnt').textContent = state.draw.length;
+  document.getElementById('disc-cnt').textContent = state.discard.length;
+
+  // Hand
+  const handEl = document.getElementById('hand');
+  handEl.innerHTML = '';
+  state.hand.forEach((cid, i) => {
+    const c = CARDS[cid];
+    const div = document.createElement('div');
+    div.className = `card type-${c.type} ${c.cost > state.energy ? 'disabled' : ''}`;
+    div.innerHTML = `
+      <div class="card-cost">${c.cost}</div>
+      <div class="card-art">${c.icon}</div>
+      <div class="card-title">${c.name}</div>
+      <div class="card-type">${c.type}</div>
+      <div class="card-desc">${c.desc}</div>
+      <div class="card-heat">${c.heat>0?'+':''}${c.heat}% Heat</div>
+    `;
+    div.addEventListener('click', () => playCard(i));
+    handEl.appendChild(div);
+  });
+
+  updateTopBar();
+}
+
+function updateTopBar() {
+  document.getElementById('top-hp').textContent = `${state.hp}/${state.maxHp}`;
+  document.getElementById('top-gold').textContent = state.gold;
+  const cur = MAP_NODES.find(n => n.id === state.currentNodeId);
+  document.getElementById('top-floor').textContent = cur ? `Row ${cur.row+1}/6` : 'Row 1/6';
+  document.getElementById('top-deck').textContent = state.deck.length;
+}
+
+function animClass(id, cls, ms) {
+  const el = document.getElementById(id);
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), ms);
+}
+
+function spawnFloat(colId, text, color) {
+  const col = document.getElementById(colId);
+  const el = document.createElement('div');
+  el.className = 'float-num';
+  el.style.color = color;
+  el.style.left = '50%'; el.style.top = '30%';
+  el.textContent = text;
+  col.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+}
+
+// === MODALS (Rest, Draft, Tutorial) ===
+function showEventModal(html) {
+  document.getElementById('event-body').innerHTML = html;
+  document.getElementById('event-modal').classList.add('open');
+}
+function closeEventModal() {
+  document.getElementById('event-modal').classList.remove('open');
+  document.getElementById('battle-screen').classList.remove('active');
+  document.getElementById('map-screen').classList.add('active');
+  document.getElementById('btn-map').style.display = 'none';
+  renderMap();
+}
+function openRestModal() {
+  const healAmt = Math.round(state.maxHp * 0.3);
+  showEventModal(`
+    <h2>🔥 Campfire — Istirahat</h2>
+    <p>Kamu menemukan api unggun hangat di antara reruntuhan. Pulihkan <b>+${healAmt} HP</b> sekarang?</p>
+    <button class="btn-primary" id="btn-heal-now">Pulihkan HP (+${healAmt})</button>
+  `);
+  document.getElementById('btn-heal-now').onclick = () => {
+    state.hp = Math.min(state.maxHp, state.hp + healAmt);
+    sfx('buff');
+    closeEventModal();
+  };
+}
+function openDraftModal(title, desc) {
+  const choices = shuffle([...REWARD_POOL]).slice(0, 3);
+  let cardsHtml = choices.map(cid => {
+    const c = CARDS[cid];
+    return `<div class="card type-${c.type}" data-cid="${cid}" style="position:relative;">
+      <div class="card-cost">${c.cost}</div>
+      <div class="card-art">${c.icon}</div>
+      <div class="card-title">${c.name}</div>
+      <div class="card-type">${c.type}</div>
+      <div class="card-desc">${c.desc}</div>
+      <div class="card-heat">${c.heat>0?'+':''}${c.heat}% Heat</div>
+    </div>`;
+  }).join('');
+  showEventModal(`<h2>${title}</h2><p>${desc}</p><div class="draft-row">${cardsHtml}</div><button class="btn-secondary" id="skip-draft">Lewati</button>`);
+  document.querySelectorAll('#event-body .card').forEach(el => {
+    el.onclick = () => {
+      state.deck.push(el.dataset.cid);
+      sfx('buff');
+      closeEventModal();
+    };
+  });
+  document.getElementById('skip-draft').onclick = closeEventModal;
+}
+
+// === TUTORIAL ===
+const TUT_STEPS = [
+  { t:'1/4 — Tujuan Game', b:'Bantu <b>Lychefe</b> mendaki peta bergaya <i>Inscryption</i> menuju puncak untuk mengalahkan <b>Gas Mutant Boss</b>.' },
+  { t:'2/4 — Energi & Kartu', b:'Setiap giliran kamu punya <b>3 Energy</b>. Gunakan kartu <b>Attack</b> untuk menyerang, <b>Skill</b> untuk Block, serta <b>Buff/Debuff</b> (Strength, Dexterity, Regen, Vulnerable, Weak, Burn).' },
+  { t:'3/4 — Mekanik Suhu Shaker', b:'Jaga suhu di <b>50%–85%</b> agar masuk mode <b>OVERCLOCK (+50% DMG)</b>! Hati-hati, jika menyentuh <b>100%</b> shaker akan meledak dan melukai Lychefe (-8 HP).' },
+  { t:'4/4 — Node Peta', b:'💀 Battle · 🔥 Rest (+30% HP) · ✨ Card Shrine (ambil kartu baru) · ⚔️ Elite · ☣️ Boss. Klik node yang berdenyut untuk mulai!' }
+];
+let tutIdx = 0;
+function openTut() { tutIdx = 0; renderTut(); document.getElementById('tut-modal').classList.add('open'); }
+function renderTut() {
+  document.getElementById('tut-title').textContent = TUT_STEPS[tutIdx].t;
+  document.getElementById('tut-body').innerHTML = TUT_STEPS[tutIdx].b;
+  document.getElementById('tut-next').textContent = tutIdx === TUT_STEPS.length-1 ? 'Mulai Main!' : 'Lanjut →';
+}
+document.getElementById('tut-next').onclick = () => {
+  if (tutIdx < TUT_STEPS.length-1) { tutIdx++; renderTut(); }
+  else document.getElementById('tut-modal').classList.remove('open');
+};
+document.getElementById('tut-skip').onclick = () => document.getElementById('tut-modal').classList.remove('open');
+document.getElementById('btn-tut').onclick = openTut;
+document.getElementById('btn-mute').onclick = (e) => {
+  muted = !muted; e.target.textContent = muted ? '🔇 Muted' : '🔊 SFX';
+};
+document.getElementById('btn-map').onclick = () => {
+  if (!state.inBattle) closeEventModal();
+};
+document.getElementById('end-turn-btn').onclick = endTurn;
+
+// Init
+renderMap();
+openTut();
+</script>
+</body>
+</html>
